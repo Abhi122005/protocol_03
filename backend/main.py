@@ -1,9 +1,13 @@
 from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, EmailStr
 from typing import List, Optional
 import os
 import json
+import shutil
+from pathlib import Path
+from uuid import uuid4
 from datetime import datetime
 from cryptography.fernet import Fernet
 from database import load_vault_from_database, save_vault_to_database
@@ -20,6 +24,8 @@ app.add_middleware(
 
 # In-memory storage with JSON persistence for hackathon speed & reliability
 DATA_FILE = "jivaka_data.json"
+DOCUMENTS_DIR = Path(__file__).resolve().parent / "uploaded_documents"
+DOCUMENTS_DIR.mkdir(parents=True, exist_ok=True)
 
 def load_data():
     try:
@@ -107,18 +113,24 @@ async def upload_document(
     file: Optional[UploadFile] = File(None),
 ):
     data = load_data()
-    document_title = (title or "").strip()
-    if file is not None and file.filename:
-        document_title = document_title or file.filename
-    if not document_title:
+    if file is None or not file.filename:
         raise HTTPException(status_code=400, detail="A document title or file is required.")
+    document_title = (title or "").strip() or file.filename
+
+    original_name = Path(file.filename).name
+    stored_name = f"{uuid4().hex}_{original_name}"
+    stored_path = DOCUMENTS_DIR / stored_name
+    with stored_path.open("wb") as output:
+        shutil.copyfileobj(file.file, output)
 
     new_doc = {
         "id": f"doc_{len(data['vault_documents']) + 1}",
         "title": document_title,
         "category": category,
         "status": "AI Extracted & Verified",
-        "last_updated": datetime.now().strftime("%Y-%m-%d")
+        "last_updated": datetime.now().strftime("%Y-%m-%d"),
+        "filename": original_name,
+        "stored_filename": stored_name,
     }
     data["vault_documents"].append(new_doc)
     data["audit_logs"].insert(0, {
@@ -128,6 +140,26 @@ async def upload_document(
     })
     save_data(data)
     return {"status": "success", "document": new_doc}
+
+@app.get("/api/vault/documents/{document_id}/file")
+def get_document_file(document_id: str):
+    data = load_data()
+    document = next((doc for doc in data["vault_documents"] if doc["id"] == document_id), None)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    stored_filename = document.get("stored_filename")
+    if not stored_filename:
+        raise HTTPException(status_code=404, detail="Uploaded file is not available for this document.")
+
+    stored_path = (DOCUMENTS_DIR / stored_filename).resolve()
+    if DOCUMENTS_DIR.resolve() not in stored_path.parents or not stored_path.is_file():
+        raise HTTPException(status_code=404, detail="Uploaded file is not available.")
+
+    return FileResponse(
+        stored_path,
+        filename=document.get("filename") or document["title"],
+    )
 
 @app.post("/api/legacy/release")
 def trigger_legacy_release(passcode: str = Form(...)):

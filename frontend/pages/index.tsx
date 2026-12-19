@@ -22,6 +22,8 @@ interface VaultDocument {
   category: string;
   status: string;
   last_updated: string;
+  filename?: string;
+  stored_filename?: string;
 }
 
 interface FirstHourTask {
@@ -421,10 +423,16 @@ export default function Home() {
                   <div className="flex justify-between items-center pt-4 border-t border-stone-800">
                     <span className="text-xs text-emerald-400 font-mono font-semibold">🔒 {doc.status}</span>
                     <button
-                      onClick={() => setSelectedDoc(doc)}
+                      onClick={() => {
+                        if (doc.stored_filename) {
+                          window.open(`http://localhost:8000/api/vault/documents/${doc.id}/file`, '_blank', 'noopener,noreferrer');
+                        } else {
+                          setSelectedDoc(doc);
+                        }
+                      }}
                       className="text-xs text-stone-300 hover:text-white font-bold underline"
                     >
-                      View Details
+                      {doc.stored_filename ? 'View Original' : 'View Details'}
                     </button>
                   </div>
                 </div>
