@@ -31,8 +31,9 @@ def load_data():
 
     if os.path.exists(DATA_FILE):
         with open(DATA_FILE, "r") as f:
-            return json.load(f)
-    return {
+            data = json.load(f)
+    else:
+        data = {
         "vault_owner": {"name": "Rohan S.", "blood_group": "B+", "allergies": "Penicillin", "health_policy": "Valid - HDFC Ergo Health Suraksha #HE-99827", "nearest_hospital": "City Hospital (sample)", "eta": "12 min ETA"},
         "emergency_contacts": [
             {"name": "Priya S. (Spouse)", "phone": "+91 98765 43210", "relation": "Spouse"},
@@ -63,7 +64,13 @@ def load_data():
             {"timestamp": "2026-12-19 10:00:00", "action": "Vault Owner login", "hash": "sha256:e3b0c442..."},
             {"timestamp": "2026-12-19 11:30:15", "action": "Emergency Passport generated", "hash": "sha256:8f4b2a1c..."}
         ]
-    }
+        }
+
+    try:
+        save_vault_to_database(data)
+    except Exception as exc:
+        print(f"Database seed unavailable: {exc}")
+    return data
 
 def save_data(data):
     try:
