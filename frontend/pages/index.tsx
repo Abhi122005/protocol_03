@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+
 interface VaultOwner {
   name: string;
   blood_group: string;
@@ -80,7 +82,7 @@ export default function Home() {
 
   const fetchData = useCallback(async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/vault');
+      const res = await fetch(`${API_BASE_URL}/api/vault`);
       const json = await res.json();
       setData(json);
       setLoading(false);
@@ -128,7 +130,7 @@ export default function Home() {
   const toggleTask = async (id: number) => {
     if (!data) return;
     try {
-      const res = await fetch(`http://localhost:8000/api/vault/tasks/${id}/toggle`, { method: 'POST' });
+      const res = await fetch(`${API_BASE_URL}/api/vault/tasks/${id}/toggle`, { method: 'POST' });
       const json = await res.json();
       if (json.status === 'success') {
         setData({ ...data, first_hour_tasks: json.tasks });
@@ -150,7 +152,7 @@ export default function Home() {
     formData.append('file', file);
 
     try {
-      const res = await fetch('http://localhost:8000/api/vault/documents/upload', {
+      const res = await fetch(`${API_BASE_URL}/api/vault/documents/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -174,7 +176,7 @@ export default function Home() {
     try {
       const formData = new URLSearchParams();
       formData.append('passcode', passcode);
-      const res = await fetch('http://localhost:8000/api/legacy/release', {
+      const res = await fetch(`${API_BASE_URL}/api/legacy/release`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: formData
@@ -425,7 +427,7 @@ export default function Home() {
                     <button
                       onClick={() => {
                         if (doc.stored_filename) {
-                          window.open(`http://localhost:8000/api/vault/documents/${doc.id}/file`, '_blank', 'noopener,noreferrer');
+                          window.open(`${API_BASE_URL}/api/vault/documents/${doc.id}/file`, '_blank', 'noopener,noreferrer');
                         } else {
                           setSelectedDoc(doc);
                         }
