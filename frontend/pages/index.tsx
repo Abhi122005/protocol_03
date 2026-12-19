@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 
 interface VaultOwner {
@@ -70,8 +70,10 @@ export default function Home() {
   const [legacyMessage, setLegacyMessage] = useState('');
   const [docTitle, setDocTitle] = useState('');
   const [docCategory] = useState('Insurance');
-  const [docFile, setDocFile] = useState<File | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [sosActive, setSosActive] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -132,6 +134,36 @@ export default function Home() {
     } catch {
       const updated = data.first_hour_tasks.map((t: FirstHourTask) => t.id === id ? { ...t, completed: !t.completed } : t);
       setData({ ...data, first_hour_tasks: updated });
+    }
+  };
+
+  const uploadDocument = async (file: File) => {
+    if (!data) return;
+
+    setUploadingDoc(true);
+    setUploadError('');
+    const formData = new FormData();
+    if (docTitle.trim()) formData.append('title', docTitle.trim());
+    formData.append('category', docCategory);
+    formData.append('file', file);
+
+    try {
+      const res = await fetch('http://localhost:8000/api/vault/documents/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.detail || 'Document upload failed.');
+
+      setData({
+        ...data,
+        vault_documents: [...data.vault_documents, json.document],
+      });
+      setDocTitle('');
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Document upload failed.');
+    } finally {
+      setUploadingDoc(false);
     }
   };
 
@@ -352,48 +384,31 @@ export default function Home() {
                   className="bg-stone-950 border border-stone-700 px-4 py-2.5 rounded-xl text-sm text-stone-100 flex-1 md:w-64 focus:outline-none focus:border-emerald-500"
                 />
                 <input
+                  ref={fileInputRef}
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,.txt"
-                  onChange={e => setDocFile(e.target.files?.[0] || null)}
-                  className="text-xs text-stone-300 file:mr-2 file:rounded-lg file:border-0 file:bg-stone-800 file:px-3 file:py-2 file:text-stone-200"
+                  className="hidden"
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void uploadDocument(file);
+                  }}
                 />
                 <button
-                  onClick={async () => {
-                    if (!docTitle && !docFile) return;
-                    const formData = new FormData();
-                    if (docTitle) formData.append('title', docTitle);
-                    formData.append('category', docCategory);
-                    if (docFile) formData.append('file', docFile);
-                    try {
-                      const res = await fetch('http://localhost:8000/api/vault/documents/upload', {
-                        method: 'POST',
-                        body: formData
-                      });
-                      const json = await res.json();
-                      if (res.ok) {
-                        setData({ ...data, vault_documents: [...data.vault_documents, json.document] });
-                        setDocTitle('');
-                        setDocFile(null);
-                      }
-                    } catch {
-                      const newDoc = {
-                        id: `doc_${data.vault_documents.length + 1}`,
-                        title: docTitle || docFile?.name || 'Untitled document',
-                        category: docCategory,
-                        status: 'AI Extracted & Verified',
-                        last_updated: new Date().toISOString().split('T')[0]
-                      };
-                      setData({ ...data, vault_documents: [...data.vault_documents, newDoc] });
-                      setDocTitle('');
-                      setDocFile(null);
-                    }
-                  }}
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingDoc}
                   className="bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-black px-5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap shadow-lg shadow-emerald-600/20"
                 >
-                  + Upload Doc
+                  {uploadingDoc ? 'Uploading...' : '+ Upload Doc'}
                 </button>
               </div>
             </div>
+            {uploadError && (
+              <div role="alert" className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+                {uploadError}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {data.vault_documents.map((doc: VaultDocument) => (
