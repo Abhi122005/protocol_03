@@ -70,6 +70,8 @@ export default function Home() {
   const [legacyMessage, setLegacyMessage] = useState('');
   const [docTitle, setDocTitle] = useState('');
   const [docCategory] = useState('Insurance');
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
   const [sosActive, setSosActive] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -349,33 +351,41 @@ export default function Home() {
                   onChange={e => setDocTitle(e.target.value)}
                   className="bg-stone-950 border border-stone-700 px-4 py-2.5 rounded-xl text-sm text-stone-100 flex-1 md:w-64 focus:outline-none focus:border-emerald-500"
                 />
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.txt"
+                  onChange={e => setDocFile(e.target.files?.[0] || null)}
+                  className="text-xs text-stone-300 file:mr-2 file:rounded-lg file:border-0 file:bg-stone-800 file:px-3 file:py-2 file:text-stone-200"
+                />
                 <button
                   onClick={async () => {
-                    if (!docTitle) return;
-                    const formData = new URLSearchParams();
-                    formData.append('title', docTitle);
+                    if (!docTitle && !docFile) return;
+                    const formData = new FormData();
+                    if (docTitle) formData.append('title', docTitle);
                     formData.append('category', docCategory);
+                    if (docFile) formData.append('file', docFile);
                     try {
                       const res = await fetch('http://localhost:8000/api/vault/documents/upload', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                         body: formData
                       });
                       const json = await res.json();
                       if (res.ok) {
                         setData({ ...data, vault_documents: [...data.vault_documents, json.document] });
                         setDocTitle('');
+                        setDocFile(null);
                       }
                     } catch {
                       const newDoc = {
                         id: `doc_${data.vault_documents.length + 1}`,
-                        title: docTitle,
+                        title: docTitle || docFile?.name || 'Untitled document',
                         category: docCategory,
                         status: 'AI Extracted & Verified',
                         last_updated: new Date().toISOString().split('T')[0]
                       };
                       setData({ ...data, vault_documents: [...data.vault_documents, newDoc] });
                       setDocTitle('');
+                      setDocFile(null);
                     }
                   }}
                   className="bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-black px-5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap shadow-lg shadow-emerald-600/20"
@@ -395,7 +405,12 @@ export default function Home() {
                   <h4 className="font-bold text-lg text-white group-hover:text-emerald-300 transition-colors">{doc.title}</h4>
                   <div className="flex justify-between items-center pt-4 border-t border-stone-800">
                     <span className="text-xs text-emerald-400 font-mono font-semibold">🔒 {doc.status}</span>
-                    <button className="text-xs text-stone-300 hover:text-white font-bold underline">View Details</button>
+                    <button
+                      onClick={() => setSelectedDoc(doc)}
+                      className="text-xs text-stone-300 hover:text-white font-bold underline"
+                    >
+                      View Details
+                    </button>
                   </div>
                 </div>
               ))}
@@ -515,6 +530,34 @@ export default function Home() {
         )}
 
       </main>
+
+      {selectedDoc && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSelectedDoc(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="document-details-title"
+            className="w-full max-w-lg rounded-2xl border border-emerald-500/40 bg-stone-900 p-6 shadow-2xl"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">Document details</p>
+                <h2 id="document-details-title" className="mt-1 text-xl font-bold text-white">{selectedDoc.title}</h2>
+              </div>
+              <button onClick={() => setSelectedDoc(null)} className="text-stone-400 hover:text-white" aria-label="Close document details">✕</button>
+            </div>
+            <dl className="mt-6 space-y-3 text-sm">
+              <div className="flex justify-between gap-4 border-b border-stone-800 pb-3"><dt className="text-stone-400">Category</dt><dd>{selectedDoc.category}</dd></div>
+              <div className="flex justify-between gap-4 border-b border-stone-800 pb-3"><dt className="text-stone-400">Status</dt><dd className="text-emerald-400">{selectedDoc.status}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-stone-400">Last updated</dt><dd>{selectedDoc.last_updated}</dd></div>
+            </dl>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

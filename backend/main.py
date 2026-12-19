@@ -101,11 +101,21 @@ def toggle_task(task_id: int):
     raise HTTPException(status_code=404, detail="Task not found")
 
 @app.post("/api/vault/documents/upload")
-async def upload_document(title: str = Form(...), category: str = Form(...)):
+async def upload_document(
+    title: Optional[str] = Form(None),
+    category: str = Form("Insurance"),
+    file: Optional[UploadFile] = File(None),
+):
     data = load_data()
+    document_title = (title or "").strip()
+    if file is not None and file.filename:
+        document_title = document_title or file.filename
+    if not document_title:
+        raise HTTPException(status_code=400, detail="A document title or file is required.")
+
     new_doc = {
         "id": f"doc_{len(data['vault_documents']) + 1}",
-        "title": title,
+        "title": document_title,
         "category": category,
         "status": "AI Extracted & Verified",
         "last_updated": datetime.now().strftime("%Y-%m-%d")
@@ -113,7 +123,7 @@ async def upload_document(title: str = Form(...), category: str = Form(...)):
     data["vault_documents"].append(new_doc)
     data["audit_logs"].insert(0, {
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "action": f"Uploaded document: {title} ({category})",
+        "action": f"Uploaded document: {document_title} ({category})",
         "hash": f"sha256:{os.urandom(8).hex()}"
     })
     save_data(data)
